@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ChurnLens — Customer Churn Analyzer</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:      #0d0f1a;
+  --card:    #131627;
+  --card2:   #191d33;
+  --border:  #1e2240;
+  --accent:  #6c63ff;
+  --accent2: #ff6584;
+  --green:   #43e97b;
+  --yellow:  #f9ca24;
+  --text:    #e8eaf6;
+  --muted:   #7986cb;
+  --mono:    'Space Mono', monospace;
+  --sans:    'DM Sans', sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;overflow-x:hidden}
+
+/* ── Noise overlay ── */
+body::before{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");pointer-events:none;z-index:0;opacity:.5}
+
+/* ── Layout ── */
+.wrap{position:relative;z-index:1;max-width:1300px;margin:0 auto;padding:0 24px}
+
+/* ── Nav ── */
+nav{background:rgba(13,15,26,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100}
+.nav-inner{display:flex;align-items:center;justify-content:space-between;padding:0 24px;height:62px;max-width:1300px;margin:0 auto}
+.logo{font-family:var(--mono);font-size:1.15rem;color:var(--accent);letter-spacing:.04em}
+.logo span{color:var(--accent2)}
+.nav-tabs{display:flex;gap:4px}
+.tab-btn{background:none;border:none;color:var(--muted);font-family:var(--sans);font-size:.85rem;padding:6px 14px;border-radius:8px;cursor:pointer;transition:.2s}
+.tab-btn:hover{color:var(--text);background:var(--border)}
+.tab-btn.active{color:var(--accent);background:rgba(108,99,255,.12);font-weight:600}
+
+/* ── Section ── */
+.section{display:none;animation:fadeUp .35s ease}
+.section.active{display:block}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+
+/* ── Hero ── */
+.hero{padding:52px 0 36px;border-bottom:1px solid var(--border);margin-bottom:32px}
+.hero h1{font-family:var(--mono);font-size:2rem;line-height:1.2;margin-bottom:8px}
+.hero h1 em{color:var(--accent);font-style:normal}
+.hero p{color:var(--muted);font-size:.95rem;max-width:540px}
+
+/* ── Stats grid ── */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:32px}
+.stat-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px 20px;position:relative;overflow:hidden;transition:.2s}
+.stat-card::after{content:'';position:absolute;inset:0;background:linear-gradient(135deg,var(--accent-glow,transparent) 0%,transparent 60%);opacity:.08}
+.stat-card:hover{border-color:var(--accent);transform:translateY(-2px)}
+.stat-label{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:6px}
+.stat-val{font-family:var(--mono);font-size:1.7rem;font-weight:700;line-height:1}
+.stat-sub{font-size:.75rem;color:var(--muted);margin-top:4px}
+.stat-card.accent{--accent-glow:var(--accent)} .stat-card.red{--accent-glow:var(--accent2)}
+.stat-card.green{--accent-glow:var(--green)} .stat-card.yellow{--accent-glow:var(--yellow)}
+
+/* ── Charts ── */
+.charts-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:18px;margin-bottom:32px}
+.chart-card{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.chart-title{padding:14px 18px 0;font-size:.78rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.chart-card img{width:100%;display:block;padding:8px 12px 12px}
+
+/* ── Predict form ── */
+.predict-wrap{display:grid;grid-template-columns:1fr 360px;gap:24px;align-items:start}
+@media(max-width:900px){.predict-wrap{grid-template-columns:1fr}}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.form-group{display:flex;flex-direction:column;gap:6px}
+.form-group label{font-size:.75rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.form-group input,.form-group select{background:var(--card2);border:1px solid var(--border);color:var(--text);font-family:var(--sans);font-size:.9rem;padding:9px 12px;border-radius:8px;outline:none;transition:.2s}
+.form-group input:focus,.form-group select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(108,99,255,.15)}
+select option{background:var(--card2)}
+.predict-btn{width:100%;margin-top:16px;background:linear-gradient(135deg,var(--accent),#9c6ef7);border:none;color:#fff;font-family:var(--mono);font-size:.95rem;padding:13px;border-radius:10px;cursor:pointer;transition:.2s;letter-spacing:.04em}
+.predict-btn:hover{transform:translateY(-2px);box-shadow:0 6px 24px rgba(108,99,255,.35)}
+
+/* ── Result card ── */
+.result-panel{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:24px;position:sticky;top:80px}
+.result-panel h3{font-family:var(--mono);font-size:.85rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:18px}
+.prob-ring{position:relative;display:flex;justify-content:center;margin-bottom:18px}
+.prob-ring canvas{display:block}
+.prob-center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center}
+.prob-pct{font-family:var(--mono);font-size:2rem;font-weight:700}
+.prob-label{font-size:.72rem;color:var(--muted)}
+.verdict{text-align:center;padding:10px 0;font-size:1.05rem;font-weight:600;border-radius:8px;margin-bottom:16px}
+.verdict.churn{background:rgba(255,101,132,.12);color:var(--accent2)}
+.verdict.nochurn{background:rgba(67,233,123,.12);color:var(--green)}
+.risks{font-size:.82rem}
+.risks h4{color:var(--muted);text-transform:uppercase;font-size:.7rem;letter-spacing:.07em;margin-bottom:8px}
+.risk-item{display:flex;align-items:center;gap:7px;padding:5px 0;border-bottom:1px solid var(--border);color:var(--accent2)}
+.risk-item:last-child{border-bottom:none}
+.risk-dot{width:6px;height:6px;border-radius:50%;background:var(--accent2);flex-shrink:0}
+.placeholder-result{text-align:center;color:var(--muted);padding:40px 0;font-size:.88rem}
+.placeholder-result .icon{font-size:2.5rem;margin-bottom:10px}
+
+/* ── Upload ── */
+.upload-zone{border:2px dashed var(--border);border-radius:14px;padding:40px;text-align:center;cursor:pointer;transition:.2s;margin-bottom:20px}
+.upload-zone:hover,.upload-zone.drag{border-color:var(--accent);background:rgba(108,99,255,.05)}
+.upload-zone .icon{font-size:2.5rem;margin-bottom:10px}
+.upload-zone p{color:var(--muted);font-size:.88rem}
+.upload-zone strong{color:var(--text);display:block;font-size:1rem;margin-bottom:6px}
+.upload-msg{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 18px;font-size:.87rem;display:none}
+.upload-msg.ok{border-color:var(--green);color:var(--green)}
+.upload-msg.err{border-color:var(--accent2);color:var(--accent2)}
+
+/* ── History table ── */
+.history-table{width:100%;border-collapse:collapse;font-size:.86rem}
+.history-table th{text-align:left;padding:10px 14px;border-bottom:1px solid var(--border);font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.history-table td{padding:10px 14px;border-bottom:1px solid var(--border)}
+.badge{display:inline-block;padding:2px 10px;border-radius:20px;font-size:.75rem;font-weight:600}
+.badge.churn{background:rgba(255,101,132,.15);color:var(--accent2)}
+.badge.nochurn{background:rgba(67,233,123,.15);color:var(--green)}
+
+/* ── Loader ── */
+.loader{display:none;text-align:center;padding:30px;color:var(--muted);font-size:.88rem}
+.spinner{width:30px;height:30px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;margin:0 auto 10px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── Misc ── */
+.section-title{font-family:var(--mono);font-size:1rem;margin-bottom:20px;color:var(--text);padding-bottom:10px;border-bottom:1px solid var(--border)}
+.page-pad{padding-bottom:60px}
+.model-pills{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:24px}
+.pill{background:var(--card);border:1px solid var(--border);padding:7px 16px;border-radius:30px;font-size:.8rem;display:flex;align-items:center;gap:7px}
+.pill-dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.pill-dot.green{background:var(--green)}
+.pill-dot.yellow{background:var(--yellow)}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-inner">
+    <div class="logo">Churn<span>Lens</span></div>
+    <div class="nav-tabs">
+      <button class="tab-btn active" onclick="showTab('dashboard')">📊 Dashboard</button>
+      <button class="tab-btn" onclick="showTab('predict')">🔮 Predict</button>
+      <button class="tab-btn" onclick="showTab('upload')">📂 Upload Data</button>
+      <button class="tab-btn" onclick="showTab('history')">🕒 History</button>
+    </div>
+  </div>
+</nav>
+
+<!-- ═══════════════════ DASHBOARD ═══════════════════ -->
+<div id="tab-dashboard" class="section active">
+<div class="wrap page-pad">
+  <div class="hero">
+    <h1>Customer <em>Churn</em> Analytics</h1>
+    <p>ML-powered churn intelligence trained on Telco customer data. Gradient Boosting classifier with real-time predictions.</p>
+  </div>
+
+  <div id="loader-dash" class="loader"><div class="spinner"></div>Loading analytics…</div>
+
+  <div id="stats-row" class="stats">
+    <div class="stat-card accent"><div class="stat-label">Total Customers</div><div class="stat-val" id="s-total">—</div></div>
+    <div class="stat-card red"><div class="stat-label">Churned</div><div class="stat-val" id="s-churned">—</div><div class="stat-sub" id="s-rate">—% churn rate</div></div>
+    <div class="stat-card green"><div class="stat-label">Retained</div><div class="stat-val" id="s-retained">—</div></div>
+    <div class="stat-card yellow"><div class="stat-label">Avg Tenure</div><div class="stat-val" id="s-tenure">—</div><div class="stat-sub">months</div></div>
+    <div class="stat-card accent"><div class="stat-label">Model Accuracy</div><div class="stat-val" id="s-acc">—</div><div class="stat-sub">%</div></div>
+    <div class="stat-card green"><div class="stat-label">ROC-AUC</div><div class="stat-val" id="s-auc">—</div><div class="stat-sub">%</div></div>
+  </div>
+
+  <div class="model-pills" id="model-pills" style="display:none">
+    <div class="pill"><span class="pill-dot green"></span>GradientBoosting Classifier</div>
+    <div class="pill"><span class="pill-dot yellow"></span>Precision: <span id="s-prec">—</span>%</div>
+    <div class="pill"><span class="pill-dot"></span>Recall: <span id="s-rec">—</span>%</div>
+    <div class="pill"><span class="pill-dot"></span>F1: <span id="s-f1">—</span>%</div>
+  </div>
+
+  <div class="charts-grid" id="charts-grid"></div>
+</div>
+</div>
+
+<!-- ═══════════════════ PREDICT ═══════════════════ -->
+<div id="tab-predict" class="section">
+<div class="wrap page-pad">
+  <div class="hero">
+    <h1>Churn <em>Prediction</em></h1>
+    <p>Enter customer details to get a real-time churn probability score with risk factor analysis.</p>
+  </div>
+  <div class="predict-wrap">
+    <div>
+      <div class="section-title">Customer Profile</div>
+      <div class="form-grid">
+        <div class="form-group"><label>Gender</label>
+          <select id="p-gender"><option>Male</option><option>Female</option></select></div>
+        <div class="form-group"><label>Senior Citizen</label>
+          <select id="p-senior"><option value="0">No</option><option value="1">Yes</option></select></div>
+        <div class="form-group"><label>Partner</label>
+          <select id="p-partner"><option>No</option><option>Yes</option></select></div>
+        <div class="form-group"><label>Dependents</label>
+          <select id="p-dep"><option>No</option><option>Yes</option></select></div>
+        <div class="form-group"><label>Tenure (months)</label>
+          <input type="number" id="p-tenure" value="12" min="0" max="72"></div>
+        <div class="form-group"><label>Monthly Charges ($)</label>
+          <input type="number" id="p-monthly" value="65" min="0"></div>
+        <div class="form-group"><label>Total Charges ($)</label>
+          <input type="number" id="p-total" value="800" min="0"></div>
+        <div class="form-group"><label>Phone Service</label>
+          <select id="p-phone"><option>Yes</option><option>No</option></select></div>
+        <div class="form-group"><label>Multiple Lines</label>
+          <select id="p-lines"><option>No</option><option>Yes</option><option>No phone service</option></select></div>
+        <div class="form-group"><label>Internet Service</label>
+          <select id="p-inet"><option>DSL</option><option>Fiber optic</option><option>No</option></select></div>
+        <div class="form-group"><label>Online Security</label>
+          <select id="p-sec"><option>No</option><option>Yes</option><option>No internet service</option></select></div>
+        <div class="form-group"><label>Tech Support</label>
+          <select id="p-tech"><option>No</option><option>Yes</option><option>No internet service</option></select></div>
+        <div class="form-group"><label>Contract</label>
+          <select id="p-contract"><option>Month-to-month</option><option>One year</option><option>Two year</option></select></div>
+        <div class="form-group"><label>Paperless Billing</label>
+          <select id="p-paper"><option>Yes</option><option>No</option></select></div>
+        <div class="form-group" style="grid-column:1/-1"><label>Payment Method</label>
+          <select id="p-pay"><option>Electronic check</option><option>Mailed check</option><option>Bank transfer (automatic)</option><option>Credit card (automatic)</option></select></div>
+      </div>
+      <button class="predict-btn" onclick="runPredict()">⚡ Run Prediction</button>
+    </div>
+    <div>
+      <div class="result-panel">
+        <h3>Prediction Result</h3>
+        <div id="result-placeholder" class="placeholder-result">
+          <div class="icon">🎯</div>Fill in the customer profile and run prediction
+        </div>
+        <div id="result-content" style="display:none">
+          <div class="prob-ring">
+            <canvas id="ring-canvas" width="160" height="160"></canvas>
+            <div class="prob-center">
+              <div class="prob-pct" id="r-pct">—</div>
+              <div class="prob-label">Churn Prob.</div>
+            </div>
+          </div>
+          <div id="r-verdict" class="verdict">—</div>
+          <div class="risks" id="r-risks"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ═══════════════════ UPLOAD ═══════════════════ -->
+<div id="tab-upload" class="section">
+<div class="wrap page-pad">
+  <div class="hero">
+    <h1>Upload <em>Custom</em> Data</h1>
+    <p>Upload your own Telco churn CSV (matching Kaggle schema) to retrain the model on your data.</p>
+  </div>
+  <div class="upload-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+    <div class="icon">📁</div>
+    <strong>Drop CSV file here or click to browse</strong>
+    <p>Requires columns: Churn, tenure, MonthlyCharges, TotalCharges + others</p>
+    <input type="file" id="file-input" accept=".csv" style="display:none" onchange="uploadFile(this.files[0])">
+  </div>
+  <div class="upload-msg" id="upload-msg"></div>
+  <div style="margin-top:28px">
+    <div class="section-title">Expected Schema (Kaggle Telco Churn)</div>
+    <table class="history-table">
+      <thead><tr><th>Column</th><th>Type</th><th>Example</th><th>Required</th></tr></thead>
+      <tbody>
+        <tr><td>customerID</td><td>string</td><td>7590-VHVEG</td><td>No</td></tr>
+        <tr><td>gender</td><td>Male/Female</td><td>Female</td><td>No</td></tr>
+        <tr><td>SeniorCitizen</td><td>0/1</td><td>0</td><td>No</td></tr>
+        <tr><td>tenure</td><td>int</td><td>12</td><td><span class="badge nochurn">Yes</span></td></tr>
+        <tr><td>MonthlyCharges</td><td>float</td><td>29.85</td><td><span class="badge nochurn">Yes</span></td></tr>
+        <tr><td>TotalCharges</td><td>float</td><td>357.0</td><td><span class="badge nochurn">Yes</span></td></tr>
+        <tr><td>Contract</td><td>Month-to-month/One year/Two year</td><td>Month-to-month</td><td>No</td></tr>
+        <tr><td>Churn</td><td>Yes/No</td><td>Yes</td><td><span class="badge nochurn">Yes</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+</div>
+
+<!-- ═══════════════════ HISTORY ═══════════════════ -->
+<div id="tab-history" class="section">
+<div class="wrap page-pad">
+  <div class="hero">
+    <h1>Prediction <em>History</em></h1>
+    <p>Last 20 prediction requests stored in SQLite.</p>
+  </div>
+  <div id="loader-hist" class="loader"><div class="spinner"></div>Loading…</div>
+  <table class="history-table" id="hist-table" style="display:none">
+    <thead><tr><th>Timestamp</th><th>Churn Probability</th><th>Prediction</th></tr></thead>
+    <tbody id="hist-body"></tbody>
+  </table>
+  <div id="hist-empty" style="display:none;color:var(--muted);padding:30px 0;font-size:.88rem">
+    No predictions yet. Use the Predict tab to get started.
+  </div>
+</div>
+</div>
+
+<script>
+const API = '';  // same origin
+
+// ── Tab routing ──────────────────────────────────────────────────────────────
+function showTab(name) {
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  event.currentTarget.classList.add('active');
+  if(name==='dashboard') loadDashboard();
+  if(name==='history')   loadHistory();
+}
+
+// ── Dashboard ────────────────────────────────────────────────────────────────
+let dashLoaded = false;
+async function loadDashboard() {
+  if(dashLoaded) return;
+  dashLoaded = true;
+  document.getElementById('loader-dash').style.display = 'block';
+  try {
+    const [ov, ch] = await Promise.all([
+      fetch(API+'/api/overview').then(r=>r.json()),
+      fetch(API+'/api/charts').then(r=>r.json())
+    ]);
+    // Stats
+    setText('s-total', ov.total.toLocaleString());
+    setText('s-churned', ov.churned.toLocaleString());
+    setText('s-retained', ov.retained.toLocaleString());
+    setText('s-rate', ov.churn_rate+'%');
+    document.getElementById('s-rate').closest('.stat-sub').textContent = ov.churn_rate+'% churn rate';
+    setText('s-tenure', ov.avg_tenure);
+    setText('s-acc', ov.accuracy);
+    setText('s-auc', ov.auc);
+    setText('s-prec', ov.precision);
+    setText('s-rec', ov.recall);
+    setText('s-f1', ov.f1);
+    document.getElementById('model-pills').style.display = 'flex';
+
+    // Charts
+    const chartDefs = [
+      {key:'churn_dist',      title:'Churn Distribution'},
+      {key:'tenure_churn',    title:'Tenure vs Churn'},
+      {key:'monthly_charges', title:'Monthly Charges vs Churn'},
+      {key:'contract',        title:'Contract Type vs Churn'},
+      {key:'internet',        title:'Internet Service vs Churn %'},
+      {key:'feature_imp',     title:'Top Feature Importances'},
+      {key:'confusion',       title:'Confusion Matrix'},
+      {key:'roc',             title:'ROC Curve'},
+    ];
+    const grid = document.getElementById('charts-grid');
+    grid.innerHTML = '';
+    chartDefs.forEach(def => {
+      const card = document.createElement('div');
+      card.className = 'chart-card';
+      card.innerHTML = `<div class="chart-title">${def.title}</div>
+        <img src="data:image/png;base64,${ch[def.key]}" alt="${def.title}">`;
+      grid.appendChild(card);
+    });
+  } catch(e) { console.error(e); }
+  document.getElementById('loader-dash').style.display = 'none';
+}
+
+function setText(id, v) { document.getElementById(id).textContent = v; }
+
+// ── Predict ──────────────────────────────────────────────────────────────────
+async function runPredict() {
+  const body = {
+    gender:          g('p-gender'), SeniorCitizen: g('p-senior'),
+    Partner:         g('p-partner'), Dependents:   g('p-dep'),
+    tenure:          g('p-tenure'), MonthlyCharges: g('p-monthly'),
+    TotalCharges:    g('p-total'), PhoneService:   g('p-phone'),
+    MultipleLines:   g('p-lines'), InternetService: g('p-inet'),
+    OnlineSecurity:  g('p-sec'), TechSupport:     g('p-tech'),
+    Contract:        g('p-contract'), PaperlessBilling: g('p-paper'),
+    PaymentMethod:   g('p-pay'),
+  };
+  const btn = document.querySelector('.predict-btn');
+  btn.textContent = '⏳ Predicting…'; btn.disabled = true;
+  try {
+    const res = await fetch(API+'/api/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d = await res.json();
+    document.getElementById('result-placeholder').style.display = 'none';
+    document.getElementById('result-content').style.display = 'block';
+    setText('r-pct', d.probability+'%');
+    drawRing(d.probability);
+    const v = document.getElementById('r-verdict');
+    v.textContent = d.prediction === 'Churn' ? '⚠️ High Churn Risk' : '✅ Likely to Stay';
+    v.className = 'verdict '+(d.prediction==='Churn'?'churn':'nochurn');
+    const rk = document.getElementById('r-risks');
+    if(d.risk_factors.length) {
+      rk.innerHTML = '<h4>Risk Factors</h4>'+d.risk_factors.map(r=>`<div class="risk-item"><span class="risk-dot"></span>${r}</div>`).join('');
+    } else {
+      rk.innerHTML = '<div style="color:var(--green);font-size:.83rem;margin-top:8px">✓ No major risk factors detected</div>';
+    }
+  } catch(e) { console.error(e); }
+  btn.textContent = '⚡ Run Prediction'; btn.disabled = false;
+}
+
+function g(id) { return document.getElementById(id).value; }
+
+function drawRing(pct) {
+  const canvas = document.getElementById('ring-canvas');
+  const ctx = canvas.getContext('2d');
+  const cx=80, cy=80, r=65, lw=10;
+  ctx.clearRect(0,0,160,160);
+  // BG ring
+  ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2);
+  ctx.strokeStyle='#1e2240'; ctx.lineWidth=lw; ctx.stroke();
+  // Value arc
+  const color = pct<30?'#43e97b':pct<60?'#f9ca24':'#ff6584';
+  const end = -Math.PI/2 + (pct/100)*Math.PI*2;
+  ctx.beginPath(); ctx.arc(cx,cy,r,-Math.PI/2,end);
+  ctx.strokeStyle=color; ctx.lineWidth=lw;
+  ctx.lineCap='round'; ctx.stroke();
+  document.getElementById('r-pct').style.color = color;
+}
+
+// ── Upload ───────────────────────────────────────────────────────────────────
+const dz = document.getElementById('drop-zone');
+dz.addEventListener('dragover', e=>{e.preventDefault();dz.classList.add('drag')});
+dz.addEventListener('dragleave', ()=>dz.classList.remove('drag'));
+dz.addEventListener('drop', e=>{e.preventDefault();dz.classList.remove('drag');uploadFile(e.dataTransfer.files[0])});
+
+async function uploadFile(file) {
+  if(!file) return;
+  const msg = document.getElementById('upload-msg');
+  msg.style.display='block'; msg.className='upload-msg'; msg.textContent='⏳ Uploading and training model…';
+  const fd = new FormData(); fd.append('file', file);
+  try {
+    const res = await fetch(API+'/api/upload',{method:'POST',body:fd});
+    const d = await res.json();
+    if(d.error) { msg.className='upload-msg err'; msg.textContent='❌ '+d.error; }
+    else { msg.className='upload-msg ok'; msg.textContent='✅ '+d.message; dashLoaded=false; }
+  } catch(e) { msg.className='upload-msg err'; msg.textContent='❌ Upload failed'; }
+}
+
+// ── History ──────────────────────────────────────────────────────────────────
+async function loadHistory() {
+  document.getElementById('loader-hist').style.display='block';
+  document.getElementById('hist-table').style.display='none';
+  document.getElementById('hist-empty').style.display='none';
+  const rows = await fetch(API+'/api/history').then(r=>r.json());
+  document.getElementById('loader-hist').style.display='none';
+  if(!rows.length) { document.getElementById('hist-empty').style.display='block'; return; }
+  document.getElementById('hist-table').style.display='table';
+  document.getElementById('hist-body').innerHTML = rows.map(r=>`
+    <tr>
+      <td>${r.timestamp}</td>
+      <td><span style="font-family:var(--mono)">${r.prob}%</span></td>
+      <td><span class="badge ${r.prediction==='Churn'?'churn':'nochurn'}">${r.prediction}</span></td>
+    </tr>`).join('');
+}
+
+// ── Boot ─────────────────────────────────────────────────────────────────────
+loadDashboard();
+</script>
+</body>
+</html>
